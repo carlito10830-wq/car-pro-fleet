@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Car Fleet Pro - Gestión Segura</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <style>[v-cloak] { display: none; }</style>
+</head>
+<body class="bg-slate-900 text-slate-100 p-4">
+    <div id="app" v-cloak class="max-w-4xl mx-auto">
+        
+        <div v-if="!authenticated" class="flex items-center justify-center min-h-[80vh]">
+            <div class="bg-slate-800 p-8 rounded-2xl border border-slate-700 w-full max-w-md shadow-2xl text-center">
+                <div class="mb-6">
+                    <h1 class="text-3xl font-black text-yellow-500">CAR FLEET PRO</h1>
+                    <p class="text-slate-400 text-sm">Sistema de Gestión de Flotas</p>
+                </div>
+                <input type="password" v-model="passwordInput" @keyup.enter="login" placeholder="Contraseña de Acceso" class="w-full bg-slate-900 border border-slate-600 rounded-lg p-3 mb-4 outline-none focus:ring-2 ring-yellow-500 text-center text-xl tracking-widest">
+                <button @click="login" class="w-full bg-yellow-500 hover:bg-yellow-600 text-slate-900 font-black p-3 rounded-lg transition uppercase tracking-widest">Entrar al Sistema</button>
+            </div>
+        </div>
+
+        <div v-else>
+            <div class="flex justify-between items-end mb-8 border-b border-slate-700 pb-4">
+                <div>
+                    <h1 class="text-4xl font-black text-yellow-500 italic">CAR FLEET PRO</h1>
+                    <p class="text-green-500 font-bold text-xs uppercase tracking-tighter">● Conexión Segura de Alta Prioridad</p>
+                </div>
+                <div class="flex gap-2">
+                    <button @click="loadData" class="bg-slate-700 hover:bg-slate-600 px-4 py-2 rounded-lg text-xs font-bold transition">🔄 Refrescar</button>
+                    <button @click="logout" class="bg-slate-800 hover:bg-red-900/50 px-4 py-2 rounded-lg text-xs font-bold text-slate-400 hover:text-red-400 transition border border-slate-700">Cerrar Sesión</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+                <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-lg">
+                    <p class="text-[10px] text-slate-500 font-bold uppercase">Utilidad Total Semanal</p>
+                    <p class="text-2xl font-black text-green-400 tracking-tight">${{ formatMoney(totalProfit) }}</p>
+                </div>
+                <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-lg">
+                    <p class="text-[10px] text-slate-500 font-bold uppercase">Carga Bancaria (Sem)</p>
+                    <p class="text-2xl font-black text-orange-400 tracking-tight">${{ formatMoney(totalBankWeekly) }}</p>
+                </div>
+                <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-lg">
+                    <p class="text-[10px] text-slate-500 font-bold uppercase">Inversión Mantenimiento</p>
+                    <p class="text-2xl font-black text-red-500 tracking-tight">${{ formatMoney(totalMaint) }}</p>
+                </div>
+                <div class="flex flex-col gap-2">
+                    <button @click="saveToCloud" :disabled="syncing" class="flex-1 bg-yellow-500 hover:bg-yellow-600 text-slate-900 rounded-xl font-black text-sm shadow-xl transition transform active:scale-95">
+                        {{ syncing ? 'GUARDANDO...' : 'GUARDAR EN LA NUBE' }}
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-4">
+                <div v-for="(car, index) in cars" :key="index" class="bg-slate-800 border border-slate-700 rounded-2xl overflow-hidden hover:border-yellow-500/50 transition-colors">
+                    <div class="bg-slate-700/30 p-4 flex justify-between items-center border-b border-slate-700">
+                        <input v-model="car.name" class="bg-transparent border-b border-transparent focus:border-yellow-500 font-black text-lg text-yellow-500 outline-none w-1/2">
+                        <div class="text-right">
+                            <span class="text-[10px] text-slate-500 font-bold block uppercase">Neto Semanal</span>
+                            <span :class="getProfit(car) > 0 ? 'text-green-400' : 'text-red-400'" class="font-black text-xl">
+                                ${{ formatMoney(getProfit(car)) }}
+                            </span>
+                        </div>
+                    </div>
+                    <div class="p-5 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6">
+                        <div>
+                            <label class="text-[10px] text-slate-500 font-black uppercase mb-1 block">Renta Semanal</label>
+                            <input type="number" v-model.number="car.rent" class="w-full bg-slate-900 rounded-lg p-3 border border-slate-700 outline-none focus:ring-1 ring-yellow-500 font-bold">
+                        </div>
+                        <div>
+                            <label class="text-[10px] text-slate-500 font-black uppercase mb-1 block">Pago Banco (Mes)</label>
+                            <input type="number" v-model.number="car.bank" class="w-full bg-slate-900 rounded-lg p-3 border border-slate-700 outline-none focus:ring-1 ring-orange-500">
+                        </div>
+                        <div>
+                            <label class="text-[10px] text-slate-500 font-black uppercase mb-1 block">Fijos (Anual)</label>
+                            <input type="number" v-model.number="car.fixed" class="w-full bg-slate-900 rounded-lg p-3 border border-slate-700 outline-none focus:ring-1 ring-blue-500" placeholder="Seguro + Permisos">
+                        </div>
+                        <div class="flex flex-col">
+                            <label class="text-[10px] text-red-500 font-black uppercase mb-1 block">Gastos Taller</label>
+                            <button @click="addMaint(index)" class="w-full h-full bg-red-900/20 border border-red-900/50 text-red-400 rounded-lg font-bold hover:bg-red-900/40 transition">
+                                Ver/Añadir: ${{formatMoney(car.maintenance)}}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { createApp } = Vue;
+        const CLOUD_URL = "https://script.google.com/macros/s/AKfycbzIwKSXdXUnJj0G6dj_dzNe7gcgfsRFZW3ZNmSz7A31Ey4h3NNNjI6ncfq-gn_J7u4z/exec";
+        const APP_PASSWORD = "$urve110"; // CAMBIA ESTO
+
+        createApp({
+            data() {
+                return {
+                    authenticated: false,
+                    passwordInput: '',
+                    syncing: false,
+                    cars: Array.from({ length: 10 }, (_, i) => ({
+                        name: `Vehículo ${i+1}`, rent: 0, bank: 0, fixed: 0, maintenance: 0
+                    }))
+                }
+            },
+            computed: {
+                totalProfit() { return this.cars.reduce((s, c) => s + this.getProfit(c), 0); },
+                totalBankWeekly() { return this.cars.reduce((s, c) => s + (c.bank * 12 / 52), 0); },
+                totalFixedWeekly() { return this.cars.reduce((s, c) => s + (c.fixed / 52), 0); },
+                totalMaint() { return this.cars.reduce((s, c) => s + (c.maintenance || 0), 0); }
+            },
+            methods: {
+                login() {
+                    if (this.passwordInput === APP_PASSWORD) {
+                        this.authenticated = true;
+                        this.loadData();
+                    } else { alert("Contraseña incorrecta"); }
+                },
+                logout() { this.authenticated = false; this.passwordInput = ''; },
+                getProfit(c) {
+                    return (c.rent || 0) - ((c.bank * 12 / 52) || 0) - ((c.fixed / 52) || 0);
+                },
+                addMaint(i) {
+                    const val = prompt("Monto de gasto para " + this.cars[i].name);
+                    if (val && !isNaN(val)) { this.cars[i].maintenance = (this.cars[i].maintenance || 0) + parseFloat(val); }
+                },
+                async saveToCloud() {
+                    this.syncing = true;
+                    try {
+                        await fetch(CLOUD_URL, {
+                            method: "POST",
+                            mode: "no-cors",
+                            body: JSON.stringify(this.cars)
+                        });
+                        alert("Sincronización Exitosa con Car Fleet Pro");
+                    } catch (e) { alert("Error de conexión"); }
+                    this.syncing = false;
+                },
+                async loadData() {
+                    try {
+                        const res = await fetch(CLOUD_URL);
+                        const data = await res.json();
+                        if (data && data.length > 1) {
+                            this.cars = data.slice(1).map(row => ({
+                                name: row[0], rent: row[1], bank: row[2], fixed: row[3], maintenance: row[4]
+                            }));
+                        }
+                    } catch (e) { console.log("Cargando perfil inicial..."); }
+                },
+                formatMoney(v) { return Number(v || 0).toLocaleString(undefined, {minimumFractionDigits: 2}); }
+            }
+        }).mount('#app')
+    </script>
+</body>
+</html>
